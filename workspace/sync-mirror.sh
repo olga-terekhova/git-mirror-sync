@@ -4,9 +4,14 @@
 # and force-pushes the result.
 #
 # Usage:
-#   bash sync-mirror.sh [--dry-run]
+#   bash sync-mirror.sh <project-name> [--dry-run]
 #
-# Required environment variables (set via .env):
+# All configuration is read from the project directory:
+#   projects/<project-name>/config.env
+#   projects/<project-name>/exclude-paths.txt
+#   projects/<project-name>/rename-paths.txt
+#
+# config.env must define:
 #   TOKEN_SOURCE   -- fine-grained PAT with Contents read on the source repo
 #   TOKEN_MIRROR   -- fine-grained PAT with Contents write on the mirror repo
 #   SOURCE_REPO    -- source repo name, e.g. myuser/private-repo
@@ -18,13 +23,20 @@ set -euo pipefail
 # Config
 # ----------------------------------------------------------------------
 
-EXCLUDE_PATHS_FILE="/workspace/exclude-paths.txt"
-RENAME_PATHS_FILE="/workspace/rename-paths.txt"
 WORK_DIR="/tmp/mirror-sync-workdir"
 
 # ----------------------------------------------------------------------
 # Parse arguments
 # ----------------------------------------------------------------------
+
+if [ $# -lt 1 ]; then
+    echo "ERROR: No project name provided." >&2
+    echo "Usage: bash sync-mirror.sh <project-name> [--dry-run]" >&2
+    exit 1
+fi
+
+PROJECT_NAME="$1"
+shift
 
 DRY_RUN=false
 for arg in "$@"; do
@@ -39,23 +51,40 @@ if [ "$DRY_RUN" = true ]; then
 fi
 
 # ----------------------------------------------------------------------
-# Validate environment variables
+# Derive project paths
 # ----------------------------------------------------------------------
 
-for var in TOKEN_SOURCE TOKEN_MIRROR SOURCE_REPO MIRROR_REPO; do
-    if [ -z "${!var:-}" ]; then
-        echo "ERROR: Required environment variable $var is not set." >&2
+PROJECT_DIR="/workspace/projects/${PROJECT_NAME}"
+CONFIG_ENV="${PROJECT_DIR}/config.env"
+EXCLUDE_PATHS_FILE="${PROJECT_DIR}/exclude-paths.txt"
+RENAME_PATHS_FILE="${PROJECT_DIR}/rename-paths.txt"
+
+# ----------------------------------------------------------------------
+# Validate project directory and config files
+# ----------------------------------------------------------------------
+
+if [ ! -d "$PROJECT_DIR" ]; then
+    echo "ERROR: Project directory $PROJECT_DIR not found." >&2
+    exit 1
+fi
+
+for file in "$CONFIG_ENV" "$EXCLUDE_PATHS_FILE" "$RENAME_PATHS_FILE"; do
+    if [ ! -f "$file" ]; then
+        echo "ERROR: Config file $file not found." >&2
         exit 1
     fi
 done
 
 # ----------------------------------------------------------------------
-# Validate config files
+# Load project credentials and repo names
 # ----------------------------------------------------------------------
 
-for file in "$EXCLUDE_PATHS_FILE" "$RENAME_PATHS_FILE"; do
-    if [ ! -f "$file" ]; then
-        echo "ERROR: Config file $file not found." >&2
+# shellcheck source=/dev/null
+source "$CONFIG_ENV"
+
+for var in TOKEN_SOURCE TOKEN_MIRROR SOURCE_REPO MIRROR_REPO; do
+    if [ -z "${!var:-}" ]; then
+        echo "ERROR: Required variable $var is not set in $CONFIG_ENV." >&2
         exit 1
     fi
 done
@@ -119,7 +148,6 @@ if [ "$DRY_RUN" = true ]; then
 
     echo ""
     echo "--- Paths that would be removed ---"
-    # Read exclude list again for git ls-files
     EXCLUDE_LIST=()
     while IFS= read -r line || [[ -n "$line" ]]; do
         [[ -z "$line" || "$line" == \#* ]] && continue
@@ -149,8 +177,6 @@ while IFS=':' read -r source destination || [[ -n "$source" ]]; do
         git filter-repo --force --path-rename "${source}:${destination}"
     fi
 done < "$RENAME_PATHS_FILE"
-
-
 
 # ----------------------------------------------------------------------
 # Step 6 -- Attach mirror remote and push
