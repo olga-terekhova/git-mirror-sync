@@ -1,0 +1,7 @@
+services:
+  mirror-sync:
+    build: .
+    env_file:
+      - .env
+    volumes:
+      - ./workspace:/workspace
