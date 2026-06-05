@@ -1,0 +1,17 @@
+# Paths to exclude from the public mirror.
+# One path per line. Supports files and directories.
+
+# path/to/folder matches that exact directory and everything under it.
+# path/to/file.md matches that exact file.
+
+# does not support:
+# No wildcards (*, **, ?).
+# No negation patterns (!path).
+# No leading slash to anchor to root (paths are already implicitly root-anchored).
+# No character ranges ([abc]).
+
+README.md
+meta
+.settings
+workspace/tests
+workspace/tools

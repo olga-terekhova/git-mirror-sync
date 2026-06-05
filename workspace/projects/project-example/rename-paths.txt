@@ -1,0 +1,3 @@
+# Paths to rename in the public mirror.
+# One source:destination pair per line.
+README.public.md:README.md
